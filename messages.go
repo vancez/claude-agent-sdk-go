@@ -27,6 +27,8 @@ type UserMessage struct {
 	IsSynthetic     bool                 `json:"isSynthetic,omitempty"`      // True for system-generated messages
 	ToolUseResult   interface{}          `json:"tool_use_result,omitempty"`  // Tool result JSON if applicable
 	Priority        *UserMessagePriority `json:"priority,omitempty"`         // Scheduling priority
+	Origin          *MessageOrigin       `json:"origin,omitempty"`           // Originating actor (e.g. human)
+	ShouldQuery     *bool                `json:"shouldQuery,omitempty"`      // Optional override for whether CLI should trigger a model query
 	SubagentType    string               `json:"subagent_type,omitempty"`    // Subagent type that produced this message
 	TaskDescription string               `json:"task_description,omitempty"` // Description of the subagent task that produced this message
 }
@@ -600,6 +602,7 @@ type SystemMessage struct {
 	SlashCommands     []string        `json:"slash_commands"`            // Available slash commands
 	OutputStyle       string          `json:"output_style"`              // Output formatting style
 	ClaudeCodeVersion string          `json:"claude_code_version"`       // Claude Code version
+	Capabilities      []string        `json:"capabilities,omitempty"`    // Protocol capability flags advertised by CLI
 	Skills            []string        `json:"skills"`                    // Available skills
 	Plugins           []SystemPlugin  `json:"plugins"`                   // Available plugins
 	Agents            []string        `json:"agents,omitempty"`          // Available agents

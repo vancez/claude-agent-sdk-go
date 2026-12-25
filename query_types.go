@@ -31,6 +31,8 @@ type SDKControlInitializeResponse struct {
 	Models                []ModelInfo    `json:"models"`
 	Account               AccountInfo    `json:"account"`
 	FastModeState         string         `json:"fast_mode_state,omitempty"`
+	Capabilities          []string       `json:"capabilities,omitempty"`
+	ClaudeCodeVersion     string         `json:"claude_code_version,omitempty"`
 }
 
 // InitializationInfo contains metadata returned by the CLI initialize response.
@@ -41,6 +43,8 @@ type InitializationInfo struct {
 	AvailableOutputStyles []string       `json:"availableOutputStyles,omitempty"`
 	OutputStyle           string         `json:"outputStyle,omitempty"`
 	PID                   *int           `json:"pid,omitempty"`
+	Capabilities          []string       `json:"capabilities,omitempty"`
+	ClaudeCodeVersion     string         `json:"claudeCodeVersion,omitempty"`
 }
 
 // McpServerStatus reports the connection status of an MCP server.

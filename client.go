@@ -158,6 +158,56 @@ func (c *Client) SupportedModelsFromInit() []ModelInfo {
 	return append([]ModelInfo(nil), c.initInfo.Models...)
 }
 
+// Capabilities returns the protocol capability flags reported by CLI initialization
+// (from either the initialize control response or the system/init message).
+func (c *Client) Capabilities() []string {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]string(nil), c.initInfo.Capabilities...)
+}
+
+// HasCapability reports whether the CLI advertised the named protocol capability.
+func (c *Client) HasCapability(name string) bool {
+	if c == nil || name == "" {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, capName := range c.initInfo.Capabilities {
+		if capName == name {
+			return true
+		}
+	}
+	return false
+}
+
+// ClaudeCodeVersion returns the CLI version reported during initialization, if known.
+func (c *Client) ClaudeCodeVersion() string {
+	if c == nil {
+		return ""
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.initInfo.ClaudeCodeVersion
+}
+
+func (c *Client) recordSystemInit(sysMsg SystemMessage) {
+	if sysMsg.Subtype != "init" {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(sysMsg.Capabilities) > 0 {
+		c.initInfo.Capabilities = append([]string(nil), sysMsg.Capabilities...)
+	}
+	if sysMsg.ClaudeCodeVersion != "" {
+		c.initInfo.ClaudeCodeVersion = sysMsg.ClaudeCodeVersion
+	}
+}
+
 // messagePump reads from transport and routes messages.
 func (c *Client) messagePump() {
 	defer close(c.msgCh)
@@ -179,6 +229,9 @@ func (c *Client) messagePump() {
 		if isControlMessage(msg) {
 			_ = c.protocol.HandleControlMessage(c.msgCtx, msg)
 			continue
+		}
+		if sysMsg, ok := msg.(SystemMessage); ok && sysMsg.Subtype == "init" {
+			c.recordSystemInit(sysMsg)
 		}
 		// Send non-control messages to consumer channel.
 		select {
@@ -614,6 +667,8 @@ func parseInitializationInfo(resp *SDKControlResponse) InitializationInfo {
 		Account:               parseAccountInfo(result["account"]),
 		AvailableOutputStyles: parseStringList(result["available_output_styles"]),
 		OutputStyle:           getMapString(result, "output_style"),
+		Capabilities:          parseStringList(result["capabilities"]),
+		ClaudeCodeVersion:     getMapString(result, "claude_code_version"),
 	}
 	if pid, ok := getMapInt(result, "pid"); ok {
 		info.PID = &pid
@@ -627,6 +682,8 @@ func cloneInitializationInfo(info InitializationInfo) InitializationInfo {
 		Models:                append([]ModelInfo(nil), info.Models...),
 		AvailableOutputStyles: append([]string(nil), info.AvailableOutputStyles...),
 		OutputStyle:           info.OutputStyle,
+		Capabilities:          append([]string(nil), info.Capabilities...),
+		ClaudeCodeVersion:     info.ClaudeCodeVersion,
 	}
 	if info.Account != nil {
 		account := *info.Account
@@ -838,6 +895,16 @@ type Stream struct {
 	closeOnce sync.Once
 }
 
+// StreamSendOptions configures optional metadata on a user message written
+// directly to a bidirectional Stream (for example priority="next" and
+// origin={kind:"human"} for mid-turn steering).
+type StreamSendOptions struct {
+	UUID        string
+	Priority    *UserMessagePriority
+	Origin      *MessageOrigin
+	ShouldQuery *bool
+}
+
 // Send submits a user message to the stream.
 //
 // Messages are queued and sent asynchronously. The response will appear
@@ -851,6 +918,77 @@ func (s *Stream) Send(ctx context.Context, prompt string) error {
 	case s.sendCh <- prompt:
 		return nil
 	}
+}
+
+// SendWithOptions writes a user message with optional scheduling metadata
+// (priority, origin, shouldQuery, uuid) directly to the underlying transport.
+// Unlike Send, it returns any transport write error synchronously to the caller
+// and is safe to call concurrently while another turn is in progress.
+func (s *Stream) SendWithOptions(ctx context.Context, prompt string, opts StreamSendOptions) error {
+	if s == nil || s.client == nil || s.client.protocol == nil {
+		return &ErrTransportClosed{}
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	select {
+	case <-s.closeCh:
+		return &ErrTransportClosed{}
+	case <-ctx.Done():
+		return ctx.Err()
+	default:
+	}
+
+	userMsg := UserMessage{
+		Type:      "user",
+		UUID:      opts.UUID,
+		SessionID: s.sessionID,
+		Message: APIUserMessage{
+			Role: "user",
+			Content: []UserContentBlock{
+				{Type: "text", Text: prompt},
+			},
+		},
+		ParentToolUseID: nil,
+	}
+	if opts.Priority != nil {
+		priority := *opts.Priority
+		userMsg.Priority = &priority
+	}
+	if opts.Origin != nil {
+		origin := *opts.Origin
+		userMsg.Origin = &origin
+	}
+	if opts.ShouldQuery != nil {
+		shouldQuery := *opts.ShouldQuery
+		userMsg.ShouldQuery = &shouldQuery
+	}
+
+	return s.client.protocol.SendMessage(ctx, userMsg)
+}
+
+// Capabilities returns the protocol capability flags reported by CLI initialization.
+func (s *Stream) Capabilities() []string {
+	if s == nil || s.client == nil {
+		return nil
+	}
+	return s.client.Capabilities()
+}
+
+// HasCapability reports whether the CLI advertised the named protocol capability.
+func (s *Stream) HasCapability(name string) bool {
+	if s == nil || s.client == nil {
+		return false
+	}
+	return s.client.HasCapability(name)
+}
+
+// ClaudeCodeVersion returns the CLI version reported during initialization, if known.
+func (s *Stream) ClaudeCodeVersion() string {
+	if s == nil || s.client == nil {
+		return ""
+	}
+	return s.client.ClaudeCodeVersion()
 }
 
 // Messages returns an iterator over response messages.
@@ -1472,6 +1610,7 @@ func cloneInitializeResponse(
 	out.Agents = append([]AgentInfo(nil), src.Agents...)
 	out.AvailableOutputStyles = append([]string(nil), src.AvailableOutputStyles...)
 	out.Models = append([]ModelInfo(nil), src.Models...)
+	out.Capabilities = append([]string(nil), src.Capabilities...)
 	return &out
 }
 
