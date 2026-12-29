@@ -438,6 +438,49 @@ func TestParseMessageAssistantMessageSubagentFields(t *testing.T) {
 	assert.Equal(t, "Inspect repository state", assistantMsg.TaskDescription)
 }
 
+func TestParseMessageAssistantMessageThinkingBlock(t *testing.T) {
+	input := `{
+		"type": "assistant",
+		"parent_tool_use_id": "toolu_parent_1",
+		"message": {
+			"role": "assistant",
+			"content": [
+				{
+					"type": "thinking",
+					"thinking": "Let me inspect the repository first.",
+					"signature": "sig_abc123"
+				}
+			]
+		}
+	}`
+
+	msg, err := ParseMessage([]byte(input))
+	require.NoError(t, err)
+
+	assistantMsg, ok := msg.(AssistantMessage)
+	require.True(t, ok, "expected AssistantMessage")
+	require.NotNil(t, assistantMsg.ParentToolUseID)
+	assert.Equal(t, "toolu_parent_1", *assistantMsg.ParentToolUseID)
+	require.Len(t, assistantMsg.Message.Content, 1)
+
+	block := assistantMsg.Message.Content[0]
+	assert.Equal(t, "thinking", block.Type)
+	assert.Equal(t, "Let me inspect the repository first.", block.Thinking)
+	assert.Equal(t, "sig_abc123", block.Signature)
+	assert.Empty(t, block.Text)
+	assert.Empty(t, assistantMsg.ContentText())
+
+	marshaled, err := json.Marshal(assistantMsg)
+	require.NoError(t, err)
+
+	roundTrip, err := ParseMessage(marshaled)
+	require.NoError(t, err)
+	rtMsg, ok := roundTrip.(AssistantMessage)
+	require.True(t, ok)
+	require.Len(t, rtMsg.Message.Content, 1)
+	assert.Equal(t, block, rtMsg.Message.Content[0])
+}
+
 func TestParseMessageAssistantMessageError(t *testing.T) {
 	input := `{
 		"type": "assistant",

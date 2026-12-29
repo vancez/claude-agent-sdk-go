@@ -139,11 +139,13 @@ func (m AssistantMessage) ContentText() string {
 // - tool_use: Request to execute a tool
 // - thinking: Claude's reasoning process (when extended thinking is enabled)
 type ContentBlock struct {
-	Type  string          `json:"type"`            // "text", "tool_use", or "thinking"
-	Text  string          `json:"text,omitempty"`  // For text and thinking blocks
-	ID    string          `json:"id,omitempty"`    // For tool_use blocks (unique ID)
-	Name  string          `json:"name,omitempty"`  // For tool_use blocks (tool name)
-	Input json.RawMessage `json:"input,omitempty"` // For tool_use blocks (arguments)
+	Type      string          `json:"type"`                // "text", "tool_use", or "thinking"
+	Text      string          `json:"text,omitempty"`      // For text blocks (and legacy thinking fixtures)
+	Thinking  string          `json:"thinking,omitempty"`  // For thinking blocks
+	Signature string          `json:"signature,omitempty"` // For thinking blocks
+	ID        string          `json:"id,omitempty"`        // For tool_use blocks (unique ID)
+	Name      string          `json:"name,omitempty"`      // For tool_use blocks (tool name)
+	Input     json.RawMessage `json:"input,omitempty"`     // For tool_use blocks (arguments)
 }
 
 // BlockType returns the type of this content block.

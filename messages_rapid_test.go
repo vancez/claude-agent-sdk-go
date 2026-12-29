@@ -204,8 +204,9 @@ func genContentBlock() *rapid.Generator[ContentBlock] {
 		// Thinking block
 		rapid.Custom(func(t *rapid.T) ContentBlock {
 			return ContentBlock{
-				Type: "thinking",
-				Text: rapid.String().Draw(t, "thinking"),
+				Type:      "thinking",
+				Thinking:  rapid.String().Draw(t, "thinking"),
+				Signature: rapid.String().Draw(t, "signature"),
 			}
 		}),
 		// Tool use block
